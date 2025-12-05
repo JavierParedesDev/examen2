@@ -5,15 +5,23 @@ from datetime import datetime
 from flask import Flask, request, jsonify, send_from_directory
 from flask_cors import CORS
 from werkzeug.utils import secure_filename
+from flask_jwt_extended import JWTManager, create_access_token, jwt_required, get_jwt_identity
+from dotenv import load_dotenv
 
 # --- CONFIGURACIÓN ---
+load_dotenv() # Cargar variables de entorno
 app = Flask(__name__)
 CORS(app) # Habilita CORS para permitir peticiones desde Flutter
+
+# Configuración JWT
+app.config['JWT_SECRET_KEY'] = os.getenv('SECRET_KEY', 'fallback_secret_key') # Cargar desde .env
+jwt = JWTManager(app)
+
 app.config['UPLOAD_FOLDER'] = 'uploads'
 app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024  # Límite de 16MB
 ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'gif'}
 DATABASE = 'denuncias.db'
-BASE_URL = 'http://127.0.0.1:5000' # Importante: Cambiar esto a la URL de Ngrok cuando se use
+BASE_URL = 'https://uncompressible-unconsolably-nedra.ngrok-free.dev'
 
 # Crear la carpeta de uploads si no existe
 if not os.path.exists(app.config['UPLOAD_FOLDER']):
@@ -28,7 +36,7 @@ def get_db():
     return conn
 
 def init_db():
-    """Inicializa la tabla de denuncias."""
+    """Inicializa la tabla de denuncias y usuarios."""
     with app.app_context():
         db = get_db()
         cursor = db.cursor()
@@ -43,6 +51,22 @@ def init_db():
                 fecha TEXT NOT NULL
             )
         ''')
+        
+        # Tabla de Usuarios (Simplificada para demo)
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                email TEXT NOT NULL UNIQUE,
+                password TEXT NOT NULL
+            )
+        ''')
+        
+        # Crear usuario por defecto si no existe
+        cursor.execute('SELECT * FROM users WHERE email = ?', ('admin@duoc.cl',))
+        if cursor.fetchone() is None:
+            cursor.execute('INSERT INTO users (email, password) VALUES (?, ?)', ('admin@duoc.cl', 'admin123'))
+            print("Usuario admin creado: admin@duoc.cl / admin123")
+            
         db.commit()
 
 # Inicializar la base de datos al inicio
@@ -57,7 +81,36 @@ def allowed_file(filename):
 
 # --- ENDPOINTS REQUERIDOS ---
 
+@app.route('/login', methods=['POST'])
+def login():
+    """
+    POST /login: Autentica al usuario y devuelve un JWT.
+    """
+    if not request.is_json:
+        return jsonify({"msg": "Missing JSON in request"}), 400
+
+    email = request.json.get('email', None)
+    password = request.json.get('password', None)
+
+    if not email or not password:
+        return jsonify({"msg": "Missing email or password"}), 400
+
+    # Verificar credenciales en DB
+    db = get_db()
+    cursor = db.cursor()
+    cursor.execute('SELECT * FROM users WHERE email = ? AND password = ?', (email, password))
+    user = cursor.fetchone()
+    db.close()
+
+    if user is None:
+        return jsonify({"msg": "Bad username or password"}), 401
+
+    # Crear token
+    access_token = create_access_token(identity=email)
+    return jsonify(access_token=access_token), 200
+
 @app.route('/api/denuncias', methods=['POST'])
+@jwt_required()
 def crear_denuncia():
     """
     POST /api/denuncias: Crea una nueva denuncia con subida de imagen (multipart/form-data).
@@ -131,7 +184,7 @@ def listar_denuncias():
     cursor = db.cursor()
     
     # Seleccionamos todos los campos para la lista, incluyendo el id y la URL de la foto
-    cursor.execute('SELECT id, correo, descripcion, foto_url, fecha FROM denuncias ORDER BY id DESC')
+    cursor.execute('SELECT id, correo, descripcion, foto_url, fecha, ubicacion_lat, ubicacion_lng FROM denuncias ORDER BY id DESC')
     denuncias = [dict(row) for row in cursor.fetchall()]
     db.close()
     
@@ -172,4 +225,4 @@ if __name__ == '__main__':
     print(f"Base de Datos: {os.path.abspath(DATABASE)}")
     print(f"Recuerda cambiar BASE_URL en app.py a la URL de Ngrok (HTTPS) cuando la uses.")
     # Ejecutar en modo debug para desarrollo, pero en producción se recomienda WSGI
-    app.run(debug=True)
+    app.run(debug=True, port=5001)

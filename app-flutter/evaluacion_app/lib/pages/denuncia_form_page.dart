@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:flutter/foundation.dart' show kIsWeb; 
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
@@ -18,21 +19,44 @@ class _DenunciaFormPageState extends State<DenunciaFormPage> {
   final TextEditingController _correoController = TextEditingController();
   final TextEditingController _descripcionController = TextEditingController();
 
-  File? _imageFile;
+  XFile? _imageFile; // Cambiado de File a XFile para soporte Web
   Position? _currentPosition;
   bool _isLoading = false;
 
   // --- FUNCIÓN DE IMAGEN ---
   Future<void> _pickImage() async {
     final picker = ImagePicker();
-    final pickedFile = await picker.pickImage(
-      source: ImageSource.gallery,
-    ); // O .camera
+    
+    // Mostrar diálogo para elegir fuente
+    final ImageSource? source = await showDialog<ImageSource>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Seleccionar Fuente'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(LucideIcons.camera),
+              title: const Text('Cámara'),
+              onTap: () => Navigator.pop(context, ImageSource.camera),
+            ),
+            ListTile(
+              leading: const Icon(LucideIcons.image),
+              title: const Text('Galería'),
+              onTap: () => Navigator.pop(context, ImageSource.gallery),
+            ),
+          ],
+        ),
+      ),
+    );
 
-    if (pickedFile != null) {
-      setState(() {
-        _imageFile = File(pickedFile.path);
-      });
+    if (source != null) {
+      final pickedFile = await picker.pickImage(source: source);
+      if (pickedFile != null) {
+        setState(() {
+          _imageFile = pickedFile;
+        });
+      }
     }
   }
 
@@ -120,7 +144,7 @@ class _DenunciaFormPageState extends State<DenunciaFormPage> {
       await apiService.createDenuncia(
         correo: _correoController.text,
         descripcion: _descripcionController.text,
-        imagePath: _imageFile!.path,
+        imageFile: _imageFile!, // Pasamos el XFile completo
         ubicacion: _currentPosition!,
       );
 
@@ -237,7 +261,15 @@ class _DenunciaFormPageState extends State<DenunciaFormPage> {
                           ),
                           child: ClipRRect(
                             borderRadius: BorderRadius.circular(10),
-                            child: Image.file(_imageFile!, fit: BoxFit.cover),
+                            child: kIsWeb
+                                ? Image.network(
+                                    _imageFile!.path,
+                                    fit: BoxFit.cover,
+                                  ) // Web usa network con blob URL
+                                : Image.file(
+                                    File(_imageFile!.path),
+                                    fit: BoxFit.cover,
+                                  ), // Móvil usa File
                           ),
                         ),
                         TextButton(

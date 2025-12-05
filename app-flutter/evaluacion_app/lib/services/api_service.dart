@@ -2,29 +2,44 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:geolocator/geolocator.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:evaluacion_app/models/denuncia.dart';
+import 'package:evaluacion_app/services/auth_service.dart';
 
 class ApiService {
   final String baseUrl;
-  final String endpoint = '/api/denuncias';
+  final AuthService authService;
 
-  ApiService({required this.baseUrl});
+  ApiService({required this.baseUrl, required this.authService});
+
+  Future<Map<String, String>> _getHeaders({bool isJson = false}) async {
+    final token = await authService.getToken();
+    final headers = {
+      'ngrok-skip-browser-warning': 'true',
+    };
+    if (isJson) {
+      headers['Content-Type'] = 'application/json';
+    }
+    if (token != null) {
+      headers['Authorization'] = 'Bearer $token';
+    }
+    return headers;
+  }
 
   // --- OBTENER LISTA DE DENUNCIAS (GET) ---
   Future<List<Denuncia>> getDenuncias() async {
-    final url = Uri.parse('$baseUrl$endpoint');
+    final url = Uri.parse('$baseUrl/api/denuncias');
 
     try {
-      final response = await http.get(url);
+      final response = await http.get(url, headers: await _getHeaders(isJson: true));
 
       if (response.statusCode == 200) {
-        // La API retorna una lista de diccionarios JSON
         List<dynamic> data = json.decode(response.body);
         return data.map((json) => Denuncia.fromJson(json)).toList();
+      } else if (response.statusCode == 401) {
+        throw Exception('No autorizado. Por favor inicie sesión nuevamente.');
       } else {
-        throw Exception(
-          'Fallo al cargar denuncias: Status ${response.statusCode}',
-        );
+        throw Exception('Fallo al cargar denuncias: Status ${response.statusCode}');
       }
     } on SocketException {
       throw Exception('Error de conexión. Asegúrate que Ngrok esté activo.');
@@ -35,19 +50,19 @@ class ApiService {
 
   // --- OBTENER DETALLE DE DENUNCIA (GET /<id>) ---
   Future<Denuncia> getDenunciaDetail(int id) async {
-    final url = Uri.parse('$baseUrl$endpoint/$id');
+    final url = Uri.parse('$baseUrl/api/denuncias/$id');
 
     try {
-      final response = await http.get(url);
+      final response = await http.get(url, headers: await _getHeaders(isJson: true));
 
       if (response.statusCode == 200) {
         return Denuncia.fromJson(json.decode(response.body));
       } else if (response.statusCode == 404) {
         throw Exception('Denuncia con ID $id no encontrada.');
+      } else if (response.statusCode == 401) {
+        throw Exception('No autorizado.');
       } else {
-        throw Exception(
-          'Fallo al cargar detalle: Status ${response.statusCode}',
-        );
+        throw Exception('Fallo al cargar detalle: Status ${response.statusCode}');
       }
     } on SocketException {
       throw Exception('Error de conexión. Asegúrate que Ngrok esté activo.');
@@ -60,50 +75,48 @@ class ApiService {
   Future<void> createDenuncia({
     required String correo,
     required String descripcion,
-    required String imagePath,
+    required XFile imageFile,
     required Position ubicacion,
   }) async {
-    final url = Uri.parse('$baseUrl$endpoint');
+    final url = Uri.parse('$baseUrl/api/denuncias');
 
-    // 1. Crear la solicitud multipart
     var request = http.MultipartRequest('POST', url);
+    
+    // Agregar headers
+    request.headers.addAll(await _getHeaders());
 
-    // 2. Agregar los campos de texto
     request.fields['correo'] = correo;
     request.fields['descripcion'] = descripcion;
     request.fields['ubicacion_lat'] = ubicacion.latitude.toString();
     request.fields['ubicacion_lng'] = ubicacion.longitude.toString();
 
-    // 3. Agregar el archivo de imagen
-    var file = await http.MultipartFile.fromPath(
-      'foto', // ¡Debe coincidir con el nombre esperado en Flask!
-      imagePath,
+    var bytes = await imageFile.readAsBytes();
+    var file = http.MultipartFile.fromBytes(
+      'foto',
+      bytes,
+      filename: imageFile.name,
     );
     request.files.add(file);
 
-    // 4. Enviar la solicitud
     try {
       var response = await request.send();
 
       if (response.statusCode == 201) {
-        // Éxito. Flask debe retornar 201 Created.
         final responseBody = await response.stream.bytesToString();
         print('Denuncia enviada. Respuesta: $responseBody');
       } else if (response.statusCode == 400) {
         final responseBody = await response.stream.bytesToString();
         Map<String, dynamic> errorJson = json.decode(responseBody);
-        throw Exception(
-          'Error de validación del servidor: ${errorJson['error']}',
-        );
+        throw Exception('Error de validación del servidor: ${errorJson['error']}');
+      } else if (response.statusCode == 401) {
+        throw Exception('No autorizado.');
       } else {
-        throw Exception(
-          'Fallo al crear denuncia: Status ${response.statusCode}',
-        );
+        throw Exception('Fallo al crear denuncia: Status ${response.statusCode}');
       }
     } on SocketException {
       throw Exception('Error de conexión. Verifica la Base URL y Ngrok.');
     } catch (e) {
-      rethrow; // Re-lanza cualquier otra excepción
+      rethrow;
     }
   }
 }

@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:evaluacion_app/models/denuncia.dart';
 import 'package:evaluacion_app/services/api_service.dart';
+import 'package:evaluacion_app/services/auth_service.dart';
+import 'package:evaluacion_app/widgets/ngrok_image.dart';
 
 class DenunciaListPage extends StatefulWidget {
   const DenunciaListPage({super.key});
@@ -38,6 +40,17 @@ class _DenunciaListPageState extends State<DenunciaListPage> {
       appBar: AppBar(
         title: const Text('Listado de Denuncias'),
         actions: [
+          IconButton(
+            icon: const Icon(LucideIcons.logOut),
+            tooltip: 'Cerrar Sesión',
+            onPressed: () async {
+              final authService = Provider.of<AuthService>(context, listen: false);
+              await authService.logout();
+              if (context.mounted) {
+                Navigator.pushReplacementNamed(context, '/login');
+              }
+            },
+          ),
           IconButton(
             icon: const Icon(LucideIcons.plusCircle),
             tooltip: 'Nueva Denuncia',
@@ -157,22 +170,11 @@ class DenunciaListItem extends StatelessWidget {
               // Miniatura de la imagen
               ClipRRect(
                 borderRadius: BorderRadius.circular(8.0),
-                child: Image.network(
-                  denuncia.fotoUrl,
+                child: NgrokImage(
+                  imageUrl: denuncia.fotoUrl,
                   width: 60,
                   height: 60,
                   fit: BoxFit.cover,
-                  errorBuilder: (context, error, stackTrace) {
-                    return Container(
-                      width: 60,
-                      height: 60,
-                      color: Colors.grey.shade300,
-                      child: const Icon(
-                        LucideIcons.imageOff,
-                        color: Colors.grey,
-                      ),
-                    );
-                  },
                 ),
               ),
               const SizedBox(width: 12),

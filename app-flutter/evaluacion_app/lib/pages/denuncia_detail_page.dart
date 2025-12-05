@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:evaluacion_app/models/denuncia.dart';
 import 'package:evaluacion_app/services/api_service.dart';
+import 'package:evaluacion_app/widgets/ngrok_image.dart';
 
 // Importa Google Maps (si estás haciendo el bonus)
 // import 'package:google_maps_flutter/google_maps_flutter.dart';
@@ -73,49 +74,11 @@ class _DenunciaDetailPageState extends State<DenunciaDetailPage> {
                   // Foto
                   ClipRRect(
                     borderRadius: BorderRadius.circular(10.0),
-                    child: Image.network(
-                      denuncia.fotoUrl,
-                      fit: BoxFit.cover,
-                      width: double.infinity,
+                    child: NgrokImage(
+                      imageUrl: denuncia.fotoUrl,
                       height: 250,
-                      errorBuilder: (context, error, stackTrace) {
-                        return Container(
-                          width: double.infinity,
-                          height: 250,
-                          color: Colors.red.shade100,
-                          child: const Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(
-                                LucideIcons.imageOff,
-                                color: Colors.red,
-                                size: 50,
-                              ),
-                              SizedBox(height: 10),
-                              Text(
-                                'No se pudo cargar la imagen.',
-                                style: TextStyle(color: Colors.red),
-                              ),
-                            ],
-                          ),
-                        );
-                      },
-                      loadingBuilder: (context, child, loadingProgress) {
-                        if (loadingProgress == null) return child;
-                        return Container(
-                          width: double.infinity,
-                          height: 250,
-                          color: Colors.grey.shade200,
-                          child: Center(
-                            child: CircularProgressIndicator(
-                              value: loadingProgress.expectedTotalBytes != null
-                                  ? loadingProgress.cumulativeBytesLoaded /
-                                        loadingProgress.expectedTotalBytes!
-                                  : null,
-                            ),
-                          ),
-                        );
-                      },
+                      width: double.infinity,
+                      fit: BoxFit.cover,
                     ),
                   ),
                   const SizedBox(height: 20),

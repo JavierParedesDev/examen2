@@ -23,16 +23,16 @@ class Denuncia {
   factory Denuncia.fromJson(Map<String, dynamic> json) {
     return Denuncia(
       id: json['id'],
-      correo: json['correo'],
-      descripcion: json['descripcion'],
-      fotoUrl: json['foto_url'],
+      correo: json['correo'] ?? 'Sin correo',
+      descripcion: json['descripcion'] ?? 'Sin descripción',
+      fotoUrl: json['foto_url'] ?? '',
       ubicacionLat: json['ubicacion_lat'] is int
           ? (json['ubicacion_lat'] as int).toDouble()
-          : json['ubicacion_lat'],
+          : (json['ubicacion_lat'] as num?)?.toDouble() ?? 0.0,
       ubicacionLng: json['ubicacion_lng'] is int
           ? (json['ubicacion_lng'] as int).toDouble()
-          : json['ubicacion_lng'],
-      fecha: DateTime.parse(json['fecha']),
+          : (json['ubicacion_lng'] as num?)?.toDouble() ?? 0.0,
+      fecha: json['fecha'] != null ? DateTime.parse(json['fecha']) : DateTime.now(),
     );
   }
 }
